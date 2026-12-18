@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <title>nginx Basic Auth demo</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.6; }
+    code { background: #f2f2f2; padding: 0 .25rem; }
+  </style>
+</head>
+<body>
+  <h1>Đã đăng nhập</h1>
+  <p>Trang này nằm sau HTTP Basic Auth của nginx, cấu hình ở <code>nginx/conf.d/default.conf</code>.</p>
+  <ul>
+    <li><a href="/admin/">/admin/</a>: chỉ tài khoản trong <code>admins.htpasswd</code> (admin)</li>
+    <li><a href="/app/">/app/</a>: reverse proxy tới app phía sau, app nhận header <code>X-Remote-User</code></li>
+    <li><a href="/office/">/office/</a>: IP trong danh sách vào thẳng, IP khác phải đăng nhập</li>
+    <li><a href="/health">/health</a>: không cần đăng nhập</li>
+  </ul>
+</body>
+</html>

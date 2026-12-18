@@ -1,0 +1,1 @@
+demo-token: file mẫu. Khi cấp hoặc gia hạn chứng chỉ, certbot đặt file thật vào thư mục này và Let's Encrypt tải nó về mà không có mật khẩu.

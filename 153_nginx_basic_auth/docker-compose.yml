@@ -1,0 +1,47 @@
+# nginx HTTP Basic Auth: ví dụ chạy bằng Docker Compose.
+#
+#   nginx     nginx 1.31 (alpine): bật Basic Auth theo từng đường dẫn, cấu hình ở nginx/conf.d/default.conf
+#   app       traefik/whoami: app nhỏ in lại request nó nhận, đứng sau nginx ở /app/ để thấy nginx chuyển tiếp gì
+#   htpasswd  công cụ tạo/sửa/xoá user (profile "tools", chỉ chạy khi gọi tên)
+#
+#   docker compose up -d                                          chạy, mở http://localhost:8153
+#   docker compose run --rm htpasswd -bB users.htpasswd <user> <mk>   thêm hoặc đổi mật khẩu (README mục 5)
+#   docker compose logs -f nginx                                  xem log, có cả tên user đã đăng nhập
+#   docker compose down                                           dừng và xoá container
+name: nginx-basic-auth
+
+services:
+  nginx:
+    image: nginx:1.31-alpine
+    restart: unless-stopped
+    ports:
+      # <cổng máy host>:<cổng trong container>. Đổi cổng: NGINX_PORT=9000 docker compose up -d
+      - "${NGINX_PORT:-8153}:80"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      # File user (htpasswd). nginx đọc lại file ở mỗi request: thêm/xoá user không cần reload.
+      - ./nginx/auth:/etc/nginx/auth:ro
+      - ./html:/usr/share/nginx/html:ro
+    depends_on:
+      - app
+    healthcheck:
+      # /health không cần đăng nhập (auth_basic off), nên healthcheck không phải biết mật khẩu.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  app:
+    image: traefik/whoami:v1.12.0
+    restart: unless-stopped
+    # Không mở cổng ra máy host: chỉ vào được qua nginx ở /app/, tức là luôn phải qua Basic Auth.
+
+  htpasswd:
+    image: httpd:2.4-alpine
+    profiles: ["tools"]
+    entrypoint: ["htpasswd"]
+    # Thư mục làm việc là /auth nên chỉ cần gõ tên file (users.htpasswd), không cần đường dẫn bắt đầu bằng "/":
+    # Git Bash trên Windows tự đổi các tham số dạng "/auth/..." thành "C:/Program Files/Git/auth/...".
+    working_dir: /auth
+    volumes:
+      - ./nginx/auth:/auth
