@@ -30,8 +30,9 @@ v3** nên chuyển sang AWS S3, Cloudflare R2, MinIO chỉ là đổi cấu hìn
 
 > **Mức độ kiểm chứng.** Chạy thật ngày 28/12/2026 trên Windows 11, Docker Desktop (Engine 29.9.3, Compose v5.7.0),
 > Node 22.11 trên máy host. Mọi output trong README chép từ các lần chạy đó: `flow-demo.mjs`, curl trên Git Bash,
-> Windows PowerShell 5.1, và Chrome (upload ảnh PNG qua trang demo, điều khiển bằng Playwright). Mục 8 (AWS S3, R2,
-> production) chưa thử, ghi rõ ở từng chỗ.
+> Windows PowerShell 5.1, và Chrome (upload ảnh PNG qua trang demo, điều khiển bằng Playwright). Kéo thả và dán file
+> thử bằng sự kiện giả lập trong Chrome headless, chưa thử bằng chuột thật. Mục 8 (AWS S3, R2, production) chưa thử,
+> ghi rõ ở từng chỗ.
 
 ---
 
@@ -93,8 +94,9 @@ APP_URL=http://localhost:3200 node flow-demo.mjs
 
 ### 1.1 Trên trình duyệt
 
-Mở http://localhost:3154, chọn một file (chọn ảnh thì thấy luôn preview), bấm **Upload**. Trang in ra từng bước.
-Upload một ảnh PNG 20 KB:
+Mở http://localhost:3154 rồi đưa file vào khung nét đứt theo một trong ba cách: **kéo thả** file vào khung, **dán**
+bằng Ctrl+V (ví dụ ảnh vừa chụp màn hình), hoặc **bấm vào khung** để chọn file. Có file là tự upload, trang in ra
+từng bước (file ảnh thì có luôn preview). Upload một ảnh PNG 20 KB:
 
 ```
 ① Xin URL upload: POST /api/presign/upload
@@ -130,12 +132,14 @@ Các request trình duyệt đã gửi cho thấy file không đi qua Node.js:
 Bảng **File trong bucket** có nút **Ký link mới**: xin URL mới cho file đã có, là việc phải làm khi URL cũ hết hạn.
 Đã thử: mỗi lần bấm ra `X-Amz-Date` và chữ ký mới, ảnh vẫn hiện.
 
-> **Bấm "Choose File" mà không hiện hộp chọn file?** Tab đó đang bị Playwright điều khiển, ví dụ Claude Code dùng
+> **Bấm vào khung mà không hiện hộp chọn file?** Kéo thả hoặc dán file vẫn upload được: hai cách này không cần hộp
+> chọn file của hệ điều hành. Nguyên nhân đã gặp: tab đang bị Playwright điều khiển, ví dụ Claude Code dùng
 > Playwright MCP với `--extension` (tab bị điều khiển mặc định được gom vào một tab group). Playwright chặn mọi hộp
-> chọn file của tab đó để tự điền file, nên bấm tay không thấy gì và cũng không có request nào tới API. Đã gặp: bấm
-> 10 lần thì MCP giữ 10 hộp chọn file đang chờ, không có `POST /api/presign/upload` nào. Cách sửa: mở trang ở tab
-> nằm ngoài tab group đó hoặc ở cửa sổ khác, hay để Claude ngắt Playwright (`browser_close`; ở chế độ `--extension`,
-> tab vẫn giữ nguyên trừ khi bật `--close-tabs-on-disconnect`).
+> chọn file của tab đó để tự điền file, nên bấm tay không thấy gì và cũng không có request nào tới API: bấm 10 lần
+> thì MCP giữ 10 hộp chọn file đang chờ, không có `POST /api/presign/upload` nào. Cách sửa: mở trang ở tab nằm ngoài
+> tab group đó hoặc ở cửa sổ khác, hay để Claude ngắt Playwright (`browser_close`; ở chế độ `--extension`, tab vẫn
+> giữ nguyên trừ khi bật `--close-tabs-on-disconnect`). Muốn biết có phải do extension không: mở trang trong cửa sổ ẩn
+> danh (Ctrl+Shift+N), nơi extension mặc định bị tắt (chưa thử).
 
 ### 1.2 Chạy cả flow bằng script
 
@@ -309,7 +313,7 @@ sequenceDiagram
     ├── package.json        express, @aws-sdk/client-s3, @aws-sdk/s3-request-presigner
     ├── package-lock.json
     ├── server.js           toàn bộ API: ký URL upload, ký URL download, liệt kê file
-    └── public/index.html   trang demo: upload thẳng lên S3, link tải, nút "Ký link mới"
+    └── public/index.html   trang demo: kéo thả, dán hoặc chọn file để upload thẳng lên S3; link tải; nút "Ký link mới"
 ```
 
 ---

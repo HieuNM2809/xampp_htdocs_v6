@@ -6,40 +6,156 @@
   <title>Presigned URL demo</title>
   <link rel="icon" href="data:,">
   <style>
-    body { font: 15px/1.5 system-ui, sans-serif; max-width: 920px; margin: 2rem auto; padding: 0 1rem; color: #1f2328; }
-    fieldset { border: 1px solid #d0d7de; border-radius: 6px; padding: .75rem 1rem; }
-    #log { background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 6px; padding: .75rem; min-height: 5rem;
-           font: 13px/1.6 ui-monospace, Consolas, monospace; word-break: break-all; }
-    .step { font: 600 15px/1.6 system-ui, sans-serif; margin-top: .5rem; }
-    .param { padding-left: 1.5rem; color: #57606a; }
-    .ok { color: #1a7f37; }
-    .err { color: #cf222e; }
-    img { display: block; max-width: 240px; margin-top: .5rem; border: 1px solid #d0d7de; }
-    table { border-collapse: collapse; width: 100%; }
-    th, td { border-bottom: 1px solid #d0d7de; padding: .35rem; text-align: left; font-size: 14px; }
+    /* Màu theo bảng Primer của GitHub. Hệ điều hành bật dark mode thì tự đổi sang bộ màu tối bên dưới. */
+    :root {
+      color-scheme: light dark;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+      --bg: #f6f8fa;        /* nền trang, nền khung log */
+      --card: #fff;         /* nền khối */
+      --line: #d0d7de;      /* viền */
+      --line-soft: #eaeef2; /* kẻ ngang trong bảng */
+      --text: #1f2328;
+      --muted: #59636e;
+      --accent: #0969da;
+      --accent-bg: #ddf4ff;
+      --ok: #1a7f37;  --ok-bg: #dafbe1;
+      --err: #cf222e; --err-bg: #ffebe9;
+      --shadow: 0 1px 2px rgb(31 35 40 / .06), 0 6px 20px rgb(31 35 40 / .05);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117; --card: #161b22; --line: #30363d; --line-soft: #21262d;
+        --text: #e6edf3; --muted: #8d96a0; --accent: #58a6ff; --accent-bg: rgb(56 139 253 / .15);
+        --ok: #3fb950; --ok-bg: rgb(46 160 67 / .15); --err: #f85149; --err-bg: rgb(248 81 73 / .12);
+        --shadow: none;
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 2.5rem 1rem 4rem; background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); }
+    main { max-width: 900px; margin: 0 auto; display: grid; gap: 1.25rem; }
+
+    .hero h1 { margin: 0 0 .4rem; font-size: 1.75rem; line-height: 1.2; letter-spacing: -.01em; }
+    .hero p { margin: 0; max-width: 64ch; color: var(--muted); }
+    .hero b { color: var(--text); }
+
+    .card { padding: 1.25rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .85rem; }
+    .card-head h2 { margin: 0; font-size: 1rem; font-weight: 600; }
+
+    /* Vùng kéo thả */
+    .drop { position: relative; display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: 2.25rem 1.5rem;
+            border: 2px dashed var(--line); border-radius: 10px; background: var(--bg); color: var(--muted); text-align: center;
+            cursor: pointer; transition: border-color .15s, background-color .15s; }
+    .drop > * { pointer-events: none; } /* kéo file ngang qua icon, chữ bên trong không làm nháy dragleave */
+    .drop svg { width: 36px; height: 36px; margin-bottom: .3rem; color: var(--accent); }
+    .drop b { font-size: 1.05rem; color: var(--text); }
+    .drop:hover, .drop:focus-within, .drop.over { border-color: var(--accent); background: var(--accent-bg); }
+    .drop.over { border-style: solid; }
+    kbd { padding: .1em .4em; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--card);
+          color: var(--text); font: 600 .85em/1 var(--mono); }
+    /* Input file vẫn nằm trong trang (Tab tới được, Enter mở hộp chọn file) nhưng không nhìn thấy */
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+    .ttl { display: flex; align-items: center; gap: .5rem; margin: .9rem 0 0; color: var(--muted); }
+    .ttl input { width: 6rem; padding: .35rem .55rem; font: inherit; font-variant-numeric: tabular-nums; color: var(--text);
+                 background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+    .ttl input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+
+    button { display: inline-flex; align-items: center; padding: .4rem .85rem; border: 1px solid var(--line); border-radius: 6px;
+             background: var(--card); color: var(--text); font: 600 .875rem/1.25 var(--sans); white-space: nowrap; cursor: pointer;
+             transition: background-color .15s, border-color .15s; }
+    button:hover { background: var(--bg); border-color: var(--muted); }
+    button:active { transform: translateY(1px); }
+    button:focus-visible, .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+    table button { padding: .25rem .6rem; font-size: .8rem; }
+
+    /* Nhật ký các bước */
+    #log { min-height: 5rem; padding: .9rem 1rem; background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+           font: 13px/1.65 var(--mono); overflow-wrap: anywhere; }
+    #log .empty { margin: 0; color: var(--muted); font: .95rem/1.5 var(--sans); }
+    #log .step { margin-top: .9rem; padding-top: .7rem; border-top: 1px dashed var(--line); font: 600 .95rem/1.5 var(--sans); }
+    #log .step:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+    #log .step::first-letter { color: var(--accent); } /* số thứ tự ①②③④ */
+    #log .param { padding-left: 1.5rem; color: var(--muted); }
+    #log .param .k { color: var(--accent); }
+    #log .ok, #log .err { width: fit-content; max-width: 100%; margin-top: .4rem; padding: .2rem .6rem; border-radius: 6px; font-weight: 600; }
+    #log .ok { color: var(--ok); background: var(--ok-bg); }
+    #log .err { color: var(--err); background: var(--err-bg); }
+    #log a { display: inline-block; margin: .4rem 0 0 1.5rem; color: var(--accent); font: 600 .95rem/1.5 var(--sans); text-decoration: none; }
+    #log a:hover { text-decoration: underline; }
+    #log a::after { content: " ↗"; }
+    #log img { display: block; max-width: 280px; margin: .6rem 0 0 1.5rem; padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+
+    /* Bảng file */
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    th { padding: .4rem .6rem; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .72rem; font-weight: 600;
+         letter-spacing: .05em; text-transform: uppercase; text-align: left; }
+    td { padding: .55rem .6rem; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
+    tr:last-child td { border-bottom: 0; }
+    tbody tr:not(.empty):hover { background: var(--bg); }
+    td.key { font: 13px/1.5 var(--mono); overflow-wrap: anywhere; }
+    .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    td.act { text-align: right; white-space: nowrap; }
+    tr.empty td { padding: 1.4rem; color: var(--muted); text-align: center; }
+
+    @media (max-width: 600px) {
+      body { padding: 1.25rem .75rem 3rem; }
+      .card { padding: 1rem; border-radius: 10px; }
+      .hero h1 { font-size: 1.4rem; }
+      .drop { padding: 1.5rem 1rem; }
+      /* Màn hẹp: bỏ hàng tiêu đề, mỗi file thành một khối: key ở trên, kích thước và nút ở dưới */
+      table, tbody { display: block; }
+      thead { display: none; }
+      tbody tr { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: .6rem 0; border-bottom: 1px solid var(--line-soft); }
+      tbody tr:last-child { border-bottom: 0; }
+      tbody td { padding: 0; border: 0; }
+      td.key, tr.empty td { grid-column: 1 / -1; }
+      td.key { margin-bottom: .35rem; }
+      td.num { text-align: left; }
+    }
   </style>
 </head>
 <body>
-  <h1>Presigned URL demo</h1>
-  <p>
-    Node.js chỉ <b>ký URL</b>. File đi <b>thẳng</b> giữa trình duyệt và kho S3 (RustFS), không đi qua Node.js,
-    và trình duyệt không bao giờ thấy secret key.
-  </p>
+  <main>
+    <header class="hero">
+      <h1>Presigned URL demo</h1>
+      <p>
+        Node.js chỉ <b>ký URL</b>. File đi <b>thẳng</b> giữa trình duyệt và kho S3 (RustFS), không đi qua Node.js,
+        và trình duyệt không bao giờ thấy secret key.
+      </p>
+    </header>
 
-  <fieldset>
-    <input type="file" id="file">
-    URL sống <input type="number" id="ttl" value="300" min="1" style="width: 5rem"> giây
-    <button id="upload">Upload</button>
-  </fieldset>
+    <section class="card">
+      <!-- Ba cách đưa file vào: bấm để chọn, kéo thả, dán (Ctrl+V). Hai cách sau không cần hộp chọn file của hệ điều hành. -->
+      <label id="drop" class="drop">
+        <input type="file" id="file" class="visually-hidden">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M16 16l-4-4-4 4"/><path d="M12 12v9"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/>
+        </svg>
+        <b>Kéo thả file vào đây</b>
+        <span>dán bằng <kbd>Ctrl</kbd>+<kbd>V</kbd>, hoặc bấm để chọn file. Có file là tự upload.</span>
+      </label>
+      <p class="ttl"><label for="ttl">URL sống</label> <input type="number" id="ttl" value="300" min="1"> giây</p>
+    </section>
 
-  <h3>Các bước</h3>
-  <div id="log">Chọn file rồi bấm Upload.</div>
+    <section class="card">
+      <div class="card-head"><h2>Các bước</h2></div>
+      <div id="log"><p class="empty">Chưa có file nào.</p></div>
+    </section>
 
-  <h3>File trong bucket <button id="refresh">Tải lại</button></h3>
-  <table>
-    <thead><tr><th>Key</th><th>Kích thước</th><th></th></tr></thead>
-    <tbody id="files"></tbody>
-  </table>
+    <section class="card">
+      <div class="card-head">
+        <h2>File trong bucket</h2>
+        <button id="refresh">Tải lại</button>
+      </div>
+      <table>
+        <thead><tr><th>Key</th><th class="num">Kích thước</th><th></th></tr></thead>
+        <tbody id="files"></tbody>
+      </table>
+    </section>
+  </main>
 
   <script>
     const $ = (id) => document.getElementById(id);
@@ -51,13 +167,20 @@
       line.textContent = text;
       if (cls) line.className = cls;
       logBox.append(line);
+      return line;
     }
 
     // In URL đã ký thành từng dòng: đường dẫn rồi tới từng tham số X-Amz-*
     function logUrl(label, url) {
       const u = new URL(url);
       log(`${label}: ${u.origin}${u.pathname}`);
-      for (const [name, value] of u.searchParams) log(`${name} = ${value}`, 'param');
+      for (const [name, value] of u.searchParams) {
+        const line = log(` = ${value}`, 'param');
+        const key = document.createElement('span');
+        key.className = 'k';
+        key.textContent = name;
+        line.prepend(key);
+      }
     }
 
     async function api(url, options) {
@@ -67,9 +190,7 @@
       return body;
     }
 
-    async function upload() {
-      const file = $('file').files[0];
-      if (!file) return alert('Chọn một file trước');
+    async function upload(file) {
       logBox.textContent = '';
       const contentType = file.type || 'application/octet-stream';
 
@@ -109,9 +230,12 @@
       }
     }
 
+    // Kích thước gọn để đọc; rê chuột vào ô thì thấy số byte chính xác
+    const fmtSize = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+
     async function loadFiles() {
       const files = await api('/api/files');
-      $('files').replaceChildren(...files.map((f) => {
+      const rows = files.map((f) => {
         const button = document.createElement('button');
         button.textContent = 'Ký link mới';
         button.onclick = () => {
@@ -119,13 +243,25 @@
           showDownload(f.key).catch(fail);
         };
         const row = document.createElement('tr');
-        for (const cell of [f.key, `${f.size} B`, button]) {
+        for (const [cls, cell] of [['key', f.key], ['num', fmtSize(f.size)], ['act', button]]) {
           const td = document.createElement('td');
+          td.className = cls;
           td.append(cell);
           row.append(td);
         }
+        row.children[1].title = `${f.size} byte`;
         return row;
-      }));
+      });
+      if (!rows.length) {
+        const td = document.createElement('td');
+        td.colSpan = 3;
+        td.textContent = 'Bucket chưa có file nào.';
+        const row = document.createElement('tr');
+        row.className = 'empty';
+        row.append(td);
+        rows.push(row);
+      }
+      $('files').replaceChildren(...rows);
     }
 
     function fail(err) {
@@ -134,7 +270,24 @@
       log(`✗ ${err.message}${hint}`, 'err');
     }
 
-    $('upload').onclick = () => upload().catch(fail);
+    const start = (file) => file && upload(file).catch(fail);
+    const drop = $('drop');
+
+    $('file').onchange = () => {
+      start($('file').files[0]);
+      $('file').value = ''; // chọn lại đúng file đó vẫn upload được
+    };
+    // Thả file ra ngoài vùng drop thì trình duyệt mặc định mở file đó, rời khỏi trang: chặn lại.
+    for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => e.preventDefault());
+    drop.addEventListener('dragover', () => drop.classList.add('over'));
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', (e) => {
+      drop.classList.remove('over');
+      start(e.dataTransfer.files[0]);
+    });
+    // Dán file đã copy (ví dụ ảnh chụp màn hình) vào trang
+    document.addEventListener('paste', (e) => start(e.clipboardData.files[0]));
+
     $('refresh').onclick = () => loadFiles().catch(fail);
     loadFiles().catch(fail);
   </script>
