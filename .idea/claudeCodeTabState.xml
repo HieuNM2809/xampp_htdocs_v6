@@ -8,9 +8,9 @@
             <TabSessionState>
               <option name="projectPath" value="D:\HieuNM\xampp_htdocs_v6" />
               <option name="provider" value="claude" />
-              <option name="sessionId" value="40402d33-36fb-4673-9ed5-a0ac6578730e" />
+              <option name="sessionId" value="fbab0e72-aea6-498a-81e1-fcf8125a097c" />
               <option name="cwd" value="D:\HieuNM\xampp_htdocs_v6" />
-              <option name="model" value="claude-opus-5-5[1m]" />
+              <option name="model" value="claude-fable-5-1[1m]" />
               <option name="permissionMode" value="bypassPermissions" />
               <option name="reasoningEffort" value="max" />
             </TabSessionState>
