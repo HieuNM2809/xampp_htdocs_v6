@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Presigned URL demo</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; max-width: 920px; margin: 2rem auto; padding: 0 1rem; color: #1f2328; }
+    fieldset { border: 1px solid #d0d7de; border-radius: 6px; padding: .75rem 1rem; }
+    #log { background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 6px; padding: .75rem; min-height: 5rem;
+           font: 13px/1.6 ui-monospace, Consolas, monospace; word-break: break-all; }
+    .step { font: 600 15px/1.6 system-ui, sans-serif; margin-top: .5rem; }
+    .param { padding-left: 1.5rem; color: #57606a; }
+    .ok { color: #1a7f37; }
+    .err { color: #cf222e; }
+    img { display: block; max-width: 240px; margin-top: .5rem; border: 1px solid #d0d7de; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border-bottom: 1px solid #d0d7de; padding: .35rem; text-align: left; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <h1>Presigned URL demo</h1>
+  <p>
+    Node.js chỉ <b>ký URL</b>. File đi <b>thẳng</b> giữa trình duyệt và kho S3 (RustFS), không đi qua Node.js,
+    và trình duyệt không bao giờ thấy secret key.
+  </p>
+
+  <fieldset>
+    <input type="file" id="file">
+    URL sống <input type="number" id="ttl" value="300" min="1" style="width: 5rem"> giây
+    <button id="upload">Upload</button>
+  </fieldset>
+
+  <h3>Các bước</h3>
+  <div id="log">Chọn file rồi bấm Upload.</div>
+
+  <h3>File trong bucket <button id="refresh">Tải lại</button></h3>
+  <table>
+    <thead><tr><th>Key</th><th>Kích thước</th><th></th></tr></thead>
+    <tbody id="files"></tbody>
+  </table>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const logBox = $('log');
+
+    // Mọi nội dung đều gắn bằng textContent / DOM, không dùng innerHTML: tên file là dữ liệu người dùng.
+    function log(text, cls) {
+      const line = document.createElement('div');
+      line.textContent = text;
+      if (cls) line.className = cls;
+      logBox.append(line);
+    }
+
+    // In URL đã ký thành từng dòng: đường dẫn rồi tới từng tham số X-Amz-*
+    function logUrl(label, url) {
+      const u = new URL(url);
+      log(`${label}: ${u.origin}${u.pathname}`);
+      for (const [name, value] of u.searchParams) log(`${name} = ${value}`, 'param');
+    }
+
+    async function api(url, options) {
+      const res = await fetch(url, options);
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.message || body.error || `HTTP ${res.status}`);
+      return body;
+    }
+
+    async function upload() {
+      const file = $('file').files[0];
+      if (!file) return alert('Chọn một file trước');
+      logBox.textContent = '';
+      const contentType = file.type || 'application/octet-stream';
+
+      log('① Xin URL upload: POST /api/presign/upload', 'step');
+      const up = await api('/api/presign/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: file.name, contentType, expiresIn: $('ttl').value }),
+      });
+      log(`key: ${up.key}`);
+      logUrl(`uploadUrl (sống ${up.expiresIn} giây)`, up.uploadUrl);
+
+      log(`② PUT file thẳng lên S3, Content-Type: ${contentType}`, 'step');
+      const put = await fetch(up.uploadUrl, { method: up.method, headers: up.headers, body: file });
+      if (!put.ok) return log(`✗ HTTP ${put.status}: ${await put.text()}`, 'err');
+      log(`✓ HTTP ${put.status}: S3 đã lưu ${file.size} byte, Node.js không nhận byte nào`, 'ok');
+
+      await showDownload(up.key);
+      await loadFiles();
+    }
+
+    async function showDownload(key) {
+      log(`③ Xin URL download: GET /api/presign/download?key=${key}`, 'step');
+      const down = await api(`/api/presign/download?key=${encodeURIComponent(key)}&expiresIn=${$('ttl').value}`);
+      logUrl(`downloadUrl (sống ${down.expiresIn} giây)`, down.downloadUrl);
+
+      log('④ Trình duyệt GET thẳng từ S3 bằng downloadUrl:', 'step');
+      const link = document.createElement('a');
+      link.href = down.downloadUrl;
+      link.target = '_blank';
+      link.textContent = 'Mở file (hết hạn thì bấm "Ký link mới" ở bảng dưới)';
+      logBox.append(link);
+      if (/\.(png|jpe?g|gif|webp|svg)$/i.test(key)) {
+        const img = document.createElement('img');
+        img.src = down.downloadUrl;
+        logBox.append(img);
+      }
+    }
+
+    async function loadFiles() {
+      const files = await api('/api/files');
+      $('files').replaceChildren(...files.map((f) => {
+        const button = document.createElement('button');
+        button.textContent = 'Ký link mới';
+        button.onclick = () => {
+          logBox.textContent = '';
+          showDownload(f.key).catch(fail);
+        };
+        const row = document.createElement('tr');
+        for (const cell of [f.key, `${f.size} B`, button]) {
+          const td = document.createElement('td');
+          td.append(cell);
+          row.append(td);
+        }
+        return row;
+      }));
+    }
+
+    function fail(err) {
+      // PUT bị chặn CORS thì trình duyệt chỉ báo "Failed to fetch" (TypeError), lý do thật nằm ở Console.
+      const hint = err instanceof TypeError ? ' (lỗi mạng hoặc CORS, xem README mục 7.2)' : '';
+      log(`✗ ${err.message}${hint}`, 'err');
+    }
+
+    $('upload').onclick = () => upload().catch(fail);
+    $('refresh').onclick = () => loadFiles().catch(fail);
+    loadFiles().catch(fail);
+  </script>
+</body>
+</html>

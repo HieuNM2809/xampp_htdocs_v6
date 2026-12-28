@@ -1,0 +1,63 @@
+# Presigned URL: ví dụ chạy bằng Docker Compose.
+#
+#   rustfs  RustFS 1.1.0: kho file tương thích S3 (dùng thay MinIO: image MinIO không còn trên Docker Hub)
+#   app     Node.js 26 + Express + AWS SDK v3: chỉ KÝ URL, không nhận và không gửi file
+#
+#   docker compose up -d --build --wait     build app, chạy cả hai, chờ tới khi cả hai (healthy)
+#   node flow-demo.mjs                      chạy toàn bộ flow từ máy host (README mục 1)
+#   docker compose logs -f app              xem log của app
+#   docker compose down -v                  dừng, xoá container và dữ liệu đã upload
+name: presigned-url-demo
+
+services:
+  rustfs:
+    image: rustfs/rustfs:1.1.0
+    restart: unless-stopped
+    ports:
+      # <cổng máy host>:<cổng trong container>. Đổi cổng: S3_PORT=9200 docker compose up -d
+      - "${S3_PORT:-9154}:9000" # S3 API: app và trình duyệt đều gọi vào đây
+      - "${CONSOLE_PORT:-9155}:9001" # giao diện web xem bucket, file
+    environment:
+      # Tài khoản gốc của kho S3, app dùng chính cặp key này để ký URL. Đây là key MẪU cho demo.
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-demo-access-key}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-demo-secret-key-123}
+      RUSTFS_CONSOLE_ENABLE: "true"
+      # Trang demo (cổng 3154) PUT file sang cổng 9154: khác cổng là khác origin, cần CORS (README mục 7.2).
+      # Danh sách cách nhau bằng dấu phẩy; origin ngoài danh sách bị trình duyệt chặn.
+      RUSTFS_CORS_ALLOWED_ORIGINS: http://localhost:${APP_PORT:-3154},http://127.0.0.1:${APP_PORT:-3154}
+    volumes:
+      - rustfs-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: ./app
+    image: presigned-url-demo-app:1.0.0
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3154}:3000"
+    environment:
+      PORT: "3000"
+      # App gọi S3 qua mạng nội bộ Docker, bằng tên service
+      S3_ENDPOINT: http://rustfs:9000
+      # Địa chỉ ghi vào URL đã ký: phải là địa chỉ TRÌNH DUYỆT gọi được, không phải rustfs:9000 (README mục 7.1)
+      S3_PUBLIC_ENDPOINT: http://localhost:${S3_PORT:-9154}
+      S3_REGION: us-east-1
+      S3_BUCKET: demo-bucket
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-demo-access-key}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-demo-secret-key-123}
+    depends_on:
+      rustfs:
+        condition: service_healthy # chờ RustFS trả lời /health rồi mới chạy app
+    healthcheck:
+      # Image node:alpine không có curl: dùng fetch có sẵn của Node
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  rustfs-data:

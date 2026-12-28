@@ -1,0 +1,20 @@
+{
+  "name": "presigned-url-demo",
+  "version": "1.0.0",
+  "description": "Demo presigned URL: Node.js chỉ ký URL, client upload/download thẳng với kho S3 (RustFS) chạy bằng Docker",
+  "type": "module",
+  "private": true,
+  "main": "server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@aws-sdk/s3-request-presigner": "^3.1197.0",
+    "express": "^5.3.0"
+  }
+}
